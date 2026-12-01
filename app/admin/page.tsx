@@ -83,6 +83,7 @@ export default function AdminPortalPage() {
   const [editPriceSetup, setEditPriceSetup] = useState('');
   const [editPriceMonthly, setEditPriceMonthly] = useState('');
   const [savingPrice, setSavingPrice] = useState(false);
+  const [togglingTemplateSlug, setTogglingTemplateSlug] = useState<string | null>(null);
 
   const fetchAdminData = async () => {
     setLoading(true);
@@ -537,6 +538,29 @@ export default function AdminPortalPage() {
       alert(`Reset failed: ${err.message}`);
     } finally {
       setSavingPrice(false);
+    }
+  };
+
+  const toggleTemplateDisabled = async (slug: string, currentlyDisabled?: boolean) => {
+    const nextDisabled = !currentlyDisabled;
+    setTogglingTemplateSlug(slug);
+    try {
+      const res = await fetch('/api/admin/templates', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ slug, isDisabled: nextDisabled }),
+      });
+      const data = await res.json();
+      if (!data.success) {
+        throw new Error(data.error || 'Could not update site status.');
+      }
+      setPricedTemplates(prev =>
+        prev.map(t => (t.slug === slug ? { ...t, isDisabled: nextDisabled } : t))
+      );
+    } catch (err: any) {
+      alert(`Toggle failed: ${err.message}`);
+    } finally {
+      setTogglingTemplateSlug(null);
     }
   };
 
@@ -1994,19 +2018,22 @@ export default function AdminPortalPage() {
                   key={t.slug}
                   style={{
                     backgroundColor: '#121215',
-                    border: '1px solid rgba(255, 255, 255, 0.08)',
+                    border: t.isDisabled
+                      ? '1px solid rgba(239, 68, 68, 0.35)'
+                      : '1px solid rgba(255, 255, 255, 0.08)',
                     borderRadius: '14px',
                     overflow: 'hidden',
                     display: 'flex',
                     flexDirection: 'column',
-                    transition: 'border-color 0.15s ease',
+                    opacity: t.isDisabled ? 0.72 : 1,
+                    transition: 'border-color 0.15s ease, opacity 0.15s ease',
                   }}
                 >
                   <div style={{ position: 'relative', height: '170px', backgroundColor: '#18181b', overflow: 'hidden' }}>
                     <img 
                       src={t.image} 
                       alt={t.name} 
-                      style={{ width: '100%', height: '100%', objectFit: 'cover' }} 
+                      style={{ width: '100%', height: '100%', objectFit: 'cover', filter: t.isDisabled ? 'grayscale(45%)' : 'none' }} 
                     />
                     <div style={{
                       position: 'absolute',
@@ -2024,6 +2051,45 @@ export default function AdminPortalPage() {
                     }}>
                       {t.categoryLabel}
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => toggleTemplateDisabled(t.slug, t.isDisabled)}
+                      disabled={togglingTemplateSlug === t.slug}
+                      title={t.isDisabled ? 'Click to enable on storefront' : 'Click to disable from storefront'}
+                      style={{
+                        position: 'absolute',
+                        top: '12px',
+                        right: '12px',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '5px',
+                        fontSize: '10.5px',
+                        fontWeight: 700,
+                        letterSpacing: '0.04em',
+                        textTransform: 'uppercase',
+                        padding: '4px 10px',
+                        borderRadius: '999px',
+                        border: 'none',
+                        cursor: togglingTemplateSlug === t.slug ? 'wait' : 'pointer',
+                        backgroundColor: t.isDisabled
+                          ? 'rgba(220, 38, 38, 0.92)'
+                          : 'rgba(5, 150, 105, 0.92)',
+                        color: '#ffffff',
+                        boxShadow: '0 2px 8px rgba(0, 0, 0, 0.35)',
+                      }}
+                    >
+                      <span style={{
+                        width: '6px',
+                        height: '6px',
+                        borderRadius: '50%',
+                        backgroundColor: t.isDisabled ? '#fecaca' : '#a7f3d0',
+                      }} />
+                      {togglingTemplateSlug === t.slug
+                        ? 'Saving…'
+                        : t.isDisabled
+                          ? 'Disabled'
+                          : 'Enabled'}
+                    </button>
                   </div>
 
                   <div style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column', flex: 1 }}>

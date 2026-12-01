@@ -63,10 +63,11 @@ export default function TemplateDetailView({
     }
   }, [template.slug]);
 
-  // Select 4 other templates to recommend
-  const otherTemplates = liveRelated
-    .filter((t) => t.slug !== template.slug)
-    .slice(0, 4);
+  // Select 4 other templates to recommend: prioritize same-category (newest-first), then newest overall
+  const otherTemplates = [
+    ...liveRelated.filter((t) => t.slug !== template.slug && t.category === template.category),
+    ...liveRelated.filter((t) => t.slug !== template.slug && t.category !== template.category),
+  ].slice(0, 4);
 
   return (
     <>
@@ -147,10 +148,28 @@ export default function TemplateDetailView({
                       </div>
                     </div>
 
-                    {/* Template Title */}
-                    <h2 className="pd-name" style={{ fontSize: '26px', lineHeight: '1.2', marginTop: '2px', marginBottom: '8px' }}>
-                      {template.name}
-                    </h2>
+                    {/* Template Title + Mobile Live Site Link */}
+                    <div className="pd-title-row">
+                      <h2 className="pd-name" style={{ fontSize: '26px', lineHeight: '1.2', marginTop: '2px', marginBottom: '0' }}>
+                        {template.name}
+                      </h2>
+                      {template.demoUrl && (
+                        <a
+                          href={template.demoUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="pd-mobile-top-link"
+                          data-umami-event="Template Detail - Clicked Mobile Top Live Site"
+                        >
+                          <span>Open Live Site</span>
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                            <polyline points="15 3 21 3 21 9" />
+                            <line x1="10" y1="14" x2="21" y2="3" />
+                          </svg>
+                        </a>
+                      )}
+                    </div>
 
                     {/* Mobile Template Cover Mockup (Visible only on mobile screens < 992px) */}
                     <div className="pd-mobile-cover">
@@ -303,7 +322,7 @@ export default function TemplateDetailView({
                           <div className="pdd-card">
                             <div className="pdd-ic pdd-card-span">
                               <div className="p-icon site-embed">
-                                <svg fill="none" stroke="currentColor" strokeWidth="1.7" viewBox="0 0 24 24">
+                                <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
                                   <circle cx="12" cy="12" r="10"></circle>
                                   <line x1="2" y1="12" x2="22" y2="12"></line>
                                   <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
@@ -319,7 +338,7 @@ export default function TemplateDetailView({
                           <div className="pdd-card">
                             <div className="pdd-ic pdd-card-span">
                               <div className="p-icon site-embed">
-                                <svg fill="none" stroke="currentColor" strokeWidth="1.7" viewBox="0 0 24 24">
+                                <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
                                   <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path>
                                   <polyline points="22,6 12,13 2,6"></polyline>
                                 </svg>
@@ -334,7 +353,7 @@ export default function TemplateDetailView({
                           <div className="pdd-card">
                             <div className="pdd-ic pdd-card-span">
                               <div className="p-icon site-embed">
-                                <svg fill="none" stroke="currentColor" strokeWidth="1.7" viewBox="0 0 24 24">
+                                <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
                                   <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
                                 </svg>
                               </div>

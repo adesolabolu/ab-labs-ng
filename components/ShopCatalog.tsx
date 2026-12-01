@@ -89,6 +89,10 @@ export default function ShopCatalog({ templates }: ShopCatalogProps) {
         <div className="abfilter-pills" role="group" aria-label="Filter templates by industry">
           {CATEGORIES.map((cat) => {
             const isActive = activeCategory === cat.id;
+            const liveCount =
+              cat.id === 'all'
+                ? liveTemplates.length
+                : liveTemplates.filter((t) => t.category === cat.id).length;
             return (
               <button
                 key={cat.id}
@@ -100,7 +104,7 @@ export default function ShopCatalog({ templates }: ShopCatalogProps) {
                 className={`abfilter-pill${isActive ? ' is-active' : ''}`}
               >
                 <span>{cat.label}</span>
-                <span className="abfilter-count">{cat.count}</span>
+                <span className="abfilter-count">{liveCount}</span>
               </button>
             );
           })}

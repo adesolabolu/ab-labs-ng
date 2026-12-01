@@ -14943,3 +14943,63 @@ html.site-mod-js:not(.ab-labs-ready) .abtm {
   }
 }
 
+/* ==========================================================================
+   Product Detail Mobile Top Link & What's Included Icon Contrast
+   ========================================================================== */
+.pd-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.pd-mobile-top-link {
+  display: none;
+}
+
+@media screen and (max-width: 991px) {
+  .pd-mobile-top-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background-color: #1c1917;
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+    margin-top: 3px;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+    transition: background-color 0.15s ease, transform 0.15s ease;
+  }
+
+  .pd-mobile-top-link:active {
+    transform: scale(0.97);
+  }
+}
+
+.pdd-ic {
+  background-color: #ffffff !important;
+  border: 1px solid #e7e5e4 !important;
+  color: #9a6843 !important;
+}
+
+.pdd-ic .p-icon,
+.pds-ic .p-icon {
+  width: 20px !important;
+  height: 20px !important;
+  color: #9a6843 !important;
+}
+
+.pdd-ic .p-icon svg,
+.pds-ic .p-icon svg {
+  width: 20px;
+  height: 20px;
+  stroke: #9a6843;
+}
+
+

@@ -16,6 +16,7 @@ export interface TemplatePricing {
   monthlyNgn: number;
   outrightNgn?: number;
   demoUrl?: string;
+  isDisabled?: boolean;
   updatedAt?: string | null;
 }
 
@@ -56,10 +57,13 @@ export async function ensureTemplatesTable(): Promise<void> {
         stack JSONB DEFAULT '[]'::jsonb,
         features JSONB DEFAULT '[]'::jsonb,
         demo_url TEXT,
+        is_disabled BOOLEAN NOT NULL DEFAULT FALSE,
         created_at TIMESTAMPTZ DEFAULT NOW(),
         updated_at TIMESTAMPTZ DEFAULT NOW()
       )
     `;
+
+    await sql`ALTER TABLE templates ADD COLUMN IF NOT EXISTS is_disabled BOOLEAN NOT NULL DEFAULT FALSE`;
 
     // Ensure template_pricing also exists for legacy callers
     await sql`
@@ -170,6 +174,7 @@ function rowToTemplate(row: any): TemplateWithPricing {
     stack: parseJsonArray(row.stack),
     features: parseJsonArray(row.features),
     demoUrl: row.demo_url ? String(row.demo_url) : undefined,
+    isDisabled: Boolean(row.is_disabled),
     pricingOverride: true,
     basePriceNgn: priceNgn,
     baseSetupFeeNgn: setupFeeNgn,
@@ -178,21 +183,24 @@ function rowToTemplate(row: any): TemplateWithPricing {
 }
 
 /** Queries all templates directly from Neon Database (authoritative single source of truth). */
-export async function getTemplatesFromDb(): Promise<TemplateWithPricing[]> {
+export async function getTemplatesFromDb(options?: { includeDisabled?: boolean }): Promise<TemplateWithPricing[]> {
+  const includeDisabled = Boolean(options?.includeDisabled);
   try {
+    await ensureTemplatesTable();
     const rows = (await sql`
       SELECT id, slug, name, tagline, category, category_label,
              price_ngn, price_usd, monthly_ngn, setup_fee_ngn, outright_ngn,
              standard_monthly_ngn, standard_setup_fee_ngn, standard_outright_ngn,
              rating, reviews, badge, badge_color, image, description,
-             stack, features, demo_url, updated_at
+             stack, features, demo_url, is_disabled, updated_at
       FROM templates
       ORDER BY id ASC
     `) as any[];
 
     if (!rows || rows.length === 0) {
       await seedTemplatesIfEmpty();
-      return TEMPLATES.map((t) => ({ ...t, pricingOverride: false }));
+      const base = TEMPLATES.map((t) => ({ ...t, pricingOverride: false }));
+      return includeDisabled ? base : base.filter((t) => !t.isDisabled);
     }
 
     const orderMap = new Map<string, number>();
@@ -216,32 +224,40 @@ export async function getTemplatesFromDb(): Promise<TemplateWithPricing[]> {
       return idxA - idxB;
     });
 
-    return mapped;
+    return includeDisabled ? mapped : mapped.filter((t) => !t.isDisabled);
   } catch (error) {
     console.error('Error fetching templates from Neon DB, falling back to static TEMPLATES:', error);
-    return TEMPLATES.map((t) => ({ ...t, pricingOverride: false }));
+    const base = TEMPLATES.map((t) => ({ ...t, pricingOverride: false }));
+    return includeDisabled ? base : base.filter((t) => !t.isDisabled);
   }
 }
 
 /** Queries a single template directly from Neon DB by slug or id. */
-export async function getTemplateFromDb(slugOrId: string): Promise<TemplateWithPricing | null> {
+export async function getTemplateFromDb(
+  slugOrId: string,
+  options?: { includeDisabled?: boolean }
+): Promise<TemplateWithPricing | null> {
   const clean = String(slugOrId || '').trim();
   if (!clean) return null;
+  const includeDisabled = Boolean(options?.includeDisabled);
 
   try {
+    await ensureTemplatesTable();
     const rows = (await sql`
       SELECT id, slug, name, tagline, category, category_label,
              price_ngn, price_usd, monthly_ngn, setup_fee_ngn, outright_ngn,
              standard_monthly_ngn, standard_setup_fee_ngn, standard_outright_ngn,
              rating, reviews, badge, badge_color, image, description,
-             stack, features, demo_url, updated_at
+             stack, features, demo_url, is_disabled, updated_at
       FROM templates
       WHERE slug = ${clean} OR id = ${clean}
       LIMIT 1
     `) as any[];
 
     if (rows && rows.length > 0) {
-      return rowToTemplate(rows[0]);
+      const tpl = rowToTemplate(rows[0]);
+      if (!includeDisabled && tpl.isDisabled) return null;
+      return tpl;
     }
   } catch (error) {
     console.error(`Error querying template ${clean} from DB:`, error);
@@ -249,7 +265,9 @@ export async function getTemplateFromDb(slugOrId: string): Promise<TemplateWithP
 
   // Fallback
   const fallback = TEMPLATES.find((t) => t.slug === clean || t.id === clean);
-  return fallback ? { ...fallback, pricingOverride: false } : null;
+  if (!fallback) return null;
+  if (!includeDisabled && fallback.isDisabled) return null;
+  return { ...fallback, pricingOverride: false };
 }
 
 /** Saves template pricing and details directly to Neon DB. */
@@ -262,13 +280,36 @@ export async function savePricingOverride(params: {
   demoUrl?: string;
   name?: string;
   description?: string;
+  isDisabled?: boolean;
 }): Promise<TemplatePricing> {
   const { slug } = params;
   if (!slug) throw new Error('slug is required');
 
   await seedTemplatesIfEmpty();
-  const current = await getTemplateFromDb(slug);
+  const current = await getTemplateFromDb(slug, { includeDisabled: true });
   if (!current) throw new Error(`Unknown template slug: ${slug}`);
+
+  // If the template was only in data/templates.ts and not yet inserted into DB, insert it first
+  await sql`
+    INSERT INTO templates (
+      id, slug, name, tagline, category, category_label,
+      price_ngn, price_usd, monthly_ngn, setup_fee_ngn, outright_ngn,
+      standard_monthly_ngn, standard_setup_fee_ngn, standard_outright_ngn,
+      rating, reviews, badge, badge_color, image, description,
+      stack, features, demo_url, is_disabled, updated_at
+    ) VALUES (
+      ${current.id}, ${current.slug}, ${current.name}, ${current.tagline || ''}, ${current.category}, ${current.categoryLabel},
+      ${current.priceNgn}, ${current.priceUsd || 35}, ${current.monthlyNgn}, ${current.setupFeeNgn}, ${current.outrightNgn || current.priceNgn},
+      ${current.standardMonthlyNgn || 10000}, ${current.standardSetupFeeNgn || 30000}, ${current.standardOutrightNgn || 100000},
+      ${current.rating || 4.9}, ${current.reviews || 24}, ${current.badge || null}, ${current.badgeColor || null},
+      ${current.image}, ${current.description},
+      ${JSON.stringify(current.stack || [])}::jsonb,
+      ${JSON.stringify(current.features || [])}::jsonb,
+      ${current.demoUrl || null},
+      ${Boolean(current.isDisabled)},
+      NOW()
+    ) ON CONFLICT (slug) DO NOTHING
+  `;
 
   const priceNgn = params.priceNgn !== undefined ? Math.round(Number(params.priceNgn)) : current.priceNgn;
   const outrightNgn = params.outrightNgn !== undefined ? Math.round(Number(params.outrightNgn)) : priceNgn;
@@ -277,6 +318,7 @@ export async function savePricingOverride(params: {
   const demoUrl = params.demoUrl !== undefined ? String(params.demoUrl).trim() : current.demoUrl;
   const name = params.name !== undefined ? String(params.name).trim() : current.name;
   const description = params.description !== undefined ? String(params.description).trim() : current.description;
+  const isDisabled = params.isDisabled !== undefined ? Boolean(params.isDisabled) : Boolean(current.isDisabled);
 
   // Update primary templates table
   await sql`
@@ -288,6 +330,7 @@ export async function savePricingOverride(params: {
         demo_url = ${demoUrl || null},
         name = ${name},
         description = ${description},
+        is_disabled = ${isDisabled},
         updated_at = NOW()
     WHERE slug = ${slug} OR id = ${slug}
   `;
@@ -310,6 +353,7 @@ export async function savePricingOverride(params: {
     monthlyNgn,
     outrightNgn,
     demoUrl,
+    isDisabled,
     updatedAt: new Date().toISOString(),
   };
 }

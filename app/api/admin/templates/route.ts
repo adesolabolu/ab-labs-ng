@@ -19,7 +19,7 @@ function revalidateStorefront() {
 /** Every catalog template directly from the database single source of truth. */
 export async function GET() {
   try {
-    const templates = await applyPricingOverrides();
+    const templates = await applyPricingOverrides({ includeDisabled: true });
     return NextResponse.json(
       { success: true, templates },
       {
@@ -51,8 +51,9 @@ export async function PATCH(req: Request) {
     const hasDemo = Object.prototype.hasOwnProperty.call(body, 'demoUrl');
     const hasName = Object.prototype.hasOwnProperty.call(body, 'name');
     const hasDesc = Object.prototype.hasOwnProperty.call(body, 'description');
+    const hasDisabled = Object.prototype.hasOwnProperty.call(body, 'isDisabled');
 
-    if (!hasPrice && !hasOutright && !hasSetup && !hasMonthly && !hasDemo && !hasName && !hasDesc) {
+    if (!hasPrice && !hasOutright && !hasSetup && !hasMonthly && !hasDemo && !hasName && !hasDesc && !hasDisabled) {
       return NextResponse.json({ success: false, error: 'Nothing to update' }, { status: 400 });
     }
 
@@ -78,6 +79,7 @@ export async function PATCH(req: Request) {
       demoUrl: hasDemo ? body.demoUrl : undefined,
       name: hasName ? body.name : undefined,
       description: hasDesc ? body.description : undefined,
+      isDisabled: hasDisabled ? Boolean(body.isDisabled) : undefined,
     });
 
     revalidateStorefront();
